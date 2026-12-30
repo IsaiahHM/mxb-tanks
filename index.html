@@ -100,6 +100,15 @@
             <div id="biome-selector" class="biome-grid"></div>
           </div>
 
+          <div class="setting-group">
+            <label class="setting-label">🎯 Aim Assist Difficulty</label>
+            <div class="pill-group pill-group--3" id="aim-assist-selector">
+              <button class="pill-btn active" data-assist="rookie" type="button">🟢 Rookie (Full)</button>
+              <button class="pill-btn" data-assist="classic" type="button">🟡 Classic (+20%🪙)</button>
+              <button class="pill-btn" data-assist="pro" type="button">🔥 Pro Math (+50%🪙)</button>
+            </div>
+          </div>
+
           <div class="setting-row-split">
             <div class="setting-group">
               <label class="setting-label">Turn Timer</label>
@@ -142,6 +151,7 @@
           <div id="turn-indicator" class="turn-badge">Turn: Player 1</div>
           <div id="timer-badge" class="hud-pill hud-pill--timer">⏱️ 30s</div>
           <div id="wind-badge" class="hud-pill hud-pill--wind">💨 Wind: 0</div>
+          <div id="sudden-death-badge" class="hud-pill hud-pill--sd hidden">⚠️ SUDDEN DEATH</div>
         </div>
         <div class="hud-center">
           <div id="status-banner" class="status-banner">Edit the equation below and FIRE!</div>
@@ -227,10 +237,11 @@
               </div>
             </div>
             <button id="move-right-btn" class="btn btn-small btn-ghost" type="button">D ▶</button>
-            <label class="guide-check" title="Show full dotted aiming guide">
-              <input id="full-guide-toggle" type="checkbox" checked />
-              <span>Aim Guide</span>
-            </label>
+            <select id="aim-assist-select" class="assist-select" aria-label="Aim Assist Mode" title="Switch Aim Assist Tier">
+              <option value="rookie">🟢 Rookie</option>
+              <option value="classic">🟡 Classic (+20%🪙)</option>
+              <option value="pro">🔥 Pro (+50%🪙)</option>
+            </select>
           </div>
 
           <div class="weapon-dropdown-wrap">

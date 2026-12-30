@@ -562,6 +562,10 @@ body::before {
   gap: 6px;
 }
 
+.pill-group--3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .toggle-card {
   background: var(--bg-card-alt);
   padding: 10px 12px;
@@ -677,6 +681,17 @@ body::before {
 
 .hud-pill--timer { color: var(--arcade-cyan); }
 .hud-pill--wind { color: #e2e8f0; }
+.hud-pill--sd {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: var(--arcade-red);
+  color: #fecaca;
+  animation: sdPulse 0.8s infinite alternate;
+}
+
+@keyframes sdPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
 
 .status-banner {
   font-weight: 900;
@@ -911,21 +926,16 @@ body::before {
   transition: width 0.1s linear;
 }
 
-.guide-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.assist-select {
   padding: 6px 10px;
   background: var(--bg-card-alt);
+  color: var(--text-light);
   border: 1.5px solid var(--border-glow);
   border-radius: 9px;
+  font-family: inherit;
   font-size: 0.78rem;
   font-weight: 800;
   cursor: pointer;
-}
-
-.guide-check input {
-  accent-color: var(--arcade-cyan);
 }
 
 /* Sleek Ammo Dropdown + Live Ability Pill */

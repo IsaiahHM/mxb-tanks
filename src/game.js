@@ -12,7 +12,7 @@ import {
 import { Terrain, BIOME_DEFS } from './terrain.js';
 import { Renderer } from './graphics.js';
 import { AudioManager } from './audio.js';
-import { formatEquation } from './math-engine.js';
+import { formatEquation, getMuzzlePosition, sampleTrajectoryPreview } from './math-engine.js';
 import {
   spawnWeaponProjectiles,
   stepProjectiles,
@@ -57,6 +57,7 @@ const els = {
   removePlayerBtn: document.getElementById('remove-player-btn'),
   rosterList: document.getElementById('roster-list'),
   biomeSelector: document.getElementById('biome-selector'),
+  aimAssistButtons: document.querySelectorAll('#aim-assist-selector .pill-btn'),
   timerButtons: document.querySelectorAll('#timer-selector .pill-btn'),
   windToggle: document.getElementById('wind-toggle'),
   startBattleBtn: document.getElementById('start-battle-btn'),
@@ -65,6 +66,7 @@ const els = {
   turnIndicator: document.getElementById('turn-indicator'),
   timerBadge: document.getElementById('timer-badge'),
   windBadge: document.getElementById('wind-badge'),
+  suddenDeathBadge: document.getElementById('sudden-death-badge'),
   statusBanner: document.getElementById('status-banner'),
   muteBtn: document.getElementById('mute-btn'),
   leaveBattleBtn: document.getElementById('leave-battle-btn'),
@@ -72,7 +74,7 @@ const els = {
   equationDisplay: document.getElementById('equation-display'),
   dirLeftBtn: document.getElementById('dir-left-btn'),
   dirRightBtn: document.getElementById('dir-right-btn'),
-  fullGuideToggle: document.getElementById('full-guide-toggle'),
+  aimAssistSelect: document.getElementById('aim-assist-select'),
 
   mSlider: document.getElementById('m-slider'),
   mInput: document.getElementById('m-input'),
@@ -111,6 +113,7 @@ const renderer = new Renderer(els.canvas);
 const lobby = {
   mode: 'local',
   biomeId: 'hills',
+  aimAssist: 'rookie',
   turnSeconds: DEFAULT_TURN_SECONDS,
   windEnabled: true,
   roster: [
@@ -387,6 +390,15 @@ function renderBiomes() {
   }
 }
 
+els.aimAssistButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.playClick();
+    els.aimAssistButtons.forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    lobby.aimAssist = btn.dataset.assist || 'rookie';
+  });
+});
+
 els.timerButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     audio.playClick();
@@ -570,13 +582,16 @@ function beginMatch(config = null) {
     phase: 'AIMING',
     biomeId,
     seed,
+    aimAssist: config?.aimAssist || lobby.aimAssist || 'rookie',
+    waterY: WATER_Y,
+    suddenDeath: false,
     wind: windEnabled ? Math.round((Math.random() - 0.5) * 80) : 0,
     windEnabled,
     turnSeconds,
     turnTimer: turnSeconds,
     tanks: roster.map((slot, i) => createTankFromSlot(slot, i, spawns[i])),
     activePlayerIndex: 0,
-    showFullGuide: els.fullGuideToggle?.checked ?? true,
+    showFullGuide: (config?.aimAssist || lobby.aimAssist || 'rookie') === 'rookie',
     projectiles: [],
     lasers: [],
     crates: [],
@@ -595,6 +610,8 @@ function beginMatch(config = null) {
     },
   };
 
+  if (els.aimAssistSelect) els.aimAssistSelect.value = state.aimAssist;
+  els.suddenDeathBadge?.classList.add('hidden');
   els.victoryModal.classList.add('hidden');
   els.lobbyScreen.classList.remove('active');
   els.lobbyScreen.classList.add('hidden');
@@ -637,6 +654,8 @@ els.victoryLobbyBtn?.addEventListener('click', () => {
 
 function returnToLobby() {
   state.phase = 'IDLE';
+  if (els.aimAssistSelect) els.aimAssistSelect.value = state.aimAssist;
+  els.suddenDeathBadge?.classList.add('hidden');
   els.victoryModal.classList.add('hidden');
   els.battleScreen.classList.remove('active');
   els.battleScreen.classList.add('hidden');
@@ -697,11 +716,13 @@ function onTurnEntered() {
       moveDir: plan.moveDir,
       moveDuration: plan.moveDuration,
       weaponId: plan.weaponId,
+      tauntPrefix: plan.tauntPrefix || 'Aiming:',
       startAim: { ...tank.aim },
       targetAim: { ...plan.targetAim },
       fired: false,
     };
     tank.selectedWeaponId = plan.weaponId;
+    tank.speechBubble = `${plan.tauntPrefix || 'Aiming:'} ${formatEquation(tank.aim)}`;
     renderWeaponBar(tank);
   }
 }
@@ -862,8 +883,9 @@ els.dirRightBtn?.addEventListener('click', () => {
   broadcastAim(tank);
 });
 
-els.fullGuideToggle?.addEventListener('change', () => {
-  state.showFullGuide = Boolean(els.fullGuideToggle.checked);
+els.aimAssistSelect?.addEventListener('change', () => {
+  state.aimAssist = els.aimAssistSelect.value || 'rookie';
+  state.showFullGuide = state.aimAssist === 'rookie';
 });
 
 els.muteBtn?.addEventListener('click', () => {
@@ -934,6 +956,24 @@ function executeFire(tank, fromRemote = false) {
   }
 
   const tankType = getTankType(tank.tankTypeId);
+  // Save previous-shot ghost arc for human players to iterate their y = mx + b next turn
+  if (!tank.isBot) {
+    const muzzle = getMuzzlePosition(tank);
+    const wind = state.windEnabled ? state.wind : 0;
+    const rawPts = sampleTrajectoryPreview(muzzle.x, muzzle.y, tank.aim, wind, tankType, weapon, 90);
+    const clipped = [];
+    for (let i = 0; i < rawPts.length; i++) {
+      clipped.push(rawPts[i]);
+      if (i > 1 && (rawPts[i].y >= state.waterY || terrain?.isSolid(rawPts[i].x, rawPts[i].y))) break;
+    }
+    tank.lastShot = {
+      equation: formatEquation(tank.aim),
+      points: clipped,
+      weaponId: weapon.id,
+    };
+  }
+  tank.speechBubble = '';
+
   const spawned = spawnWeaponProjectiles(tank, weapon, tankType);
   state.projectiles.push(...spawned);
   state.phase = 'FIRING';
@@ -961,12 +1001,30 @@ const physicsCallbacks = {
   onDust(x, y) {
     renderer.spawnDust(x, y, 5);
   },
-  onDamage(victim, dmg, attackerId) {
+  onDamage(victim, dmg, attackerId, shotMeta = {}) {
     renderer.spawnFloatingText(victim.x, victim.y - 26, `-${dmg}`, '#f87171');
     const attacker = state.tanks.find((t) => t.id === attackerId);
     if (attacker && attacker.id !== victim.id && !attacker.isBot) {
       state.matchStats.humanHits += 1;
-      store.addCoins(15);
+      const assistMult = state.aimAssist === 'pro' ? 1.5 : state.aimAssist === 'classic' ? 1.2 : 1.0;
+      let bonus = Math.round(15 * assistMult);
+
+      // Trick-shot math callouts!
+      if (shotMeta.bouncesUsed >= 1) {
+        bonus += Math.round(30 * assistMult);
+        renderer.spawnFloatingText(victim.x, victim.y - 52, `📐 BANK SHOT! +${Math.round(30 * assistMult)}🪙`, '#4ade80');
+      } else if (shotMeta.isLaser || shotMeta.weaponId === 'laser') {
+        bonus += Math.round(30 * assistMult);
+        renderer.spawnFloatingText(victim.x, victim.y - 52, `⚡ LINEAR SNIPE! +${Math.round(30 * assistMult)}🪙`, '#22d3ee');
+      } else if (shotMeta.directHitDist !== undefined && shotMeta.directHitDist <= 26) {
+        bonus += Math.round(25 * assistMult);
+        renderer.spawnFloatingText(victim.x, victim.y - 52, `🎯 BULLSEYE! +${Math.round(25 * assistMult)}🪙`, '#facc15');
+      } else if (shotMeta.distFromAttacker >= 650) {
+        bonus += Math.round(20 * assistMult);
+        renderer.spawnFloatingText(victim.x, victim.y - 52, `🚀 LONG SHOT! +${Math.round(20 * assistMult)}🪙`, '#c084fc');
+      }
+
+      store.addCoins(bonus);
       refreshCoinBadges();
     }
   },
@@ -1040,6 +1098,14 @@ function advanceTurn() {
   }
   if (state.turnCount % 2 === 0) {
     spawnSupplyCrate();
+  }
+
+  // Worms-style Sudden Death after turn 14: water/lava rises every turn!
+  if (state.turnCount >= 14) {
+    state.suddenDeath = true;
+    state.waterY = Math.max(400, state.waterY - 22);
+    els.suddenDeathBadge?.classList.remove('hidden');
+    renderer.spawnFloatingText(WORLD_WIDTH / 2, state.waterY - 24, '⚠️ SUDDEN DEATH: HAZARD RISING!', '#f43f5e');
   }
 
   // Advance to next alive tank
@@ -1149,6 +1215,7 @@ function stepGame(dt) {
         dir: plan.targetAim.dir,
       };
       activeTank.facing = plan.targetAim.dir;
+      activeTank.speechBubble = `${plan.tauntPrefix || 'Aiming:'} ${formatEquation(activeTank.aim)}`;
       syncAimControlsFromTank(activeTank);
 
       if (t >= 1) {

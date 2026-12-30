@@ -1,4 +1,4 @@
-const CACHE_NAME = 'slope-tanks-v6';
+const CACHE_NAME = 'slope-tanks-v7';
 
 const APP_SHELL = [
   './',

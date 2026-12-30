@@ -240,8 +240,8 @@ export class Renderer {
       this._drawLasers(ctx, state.lasers);
     }
 
-    // 8. Animated Water / Lava at WATER_Y
-    this._drawHazardFluid(ctx, biome);
+    // 8. Animated Water / Lava at dynamic Sudden Death waterY
+    this._drawHazardFluid(ctx, biome, state.waterY ?? WATER_Y);
 
     // 9. Shockwaves, Particles, Floating Text
     this._drawEffects(ctx);
@@ -570,8 +570,9 @@ export class Renderer {
     const muzzle = this._getMuzzleSafe(tank);
     const aim = tank.aim || { m: 1, b: 8, k: 1, dir: tank.facing || 1 };
     const dir = aim.dir || tank.facing || 1;
-    const showFullGuide = Boolean(state.showFullGuide);
+    const aimAssist = state.aimAssist || (state.showFullGuide ? 'rookie' : 'classic');
     const wind = state.windEnabled ? (state.wind || 0) : 0;
+    const waterY = state.waterY ?? WATER_Y;
     const tankType = getTankType(tank.tankTypeId);
     const weapon = getWeapon(tank.selectedWeaponId || 'standard');
 
@@ -587,14 +588,14 @@ export class Renderer {
     ctx.lineWidth = 1;
     for (let u = -rangeUnits; u <= rangeUnits; u++) {
       const gx = muzzle.x + u * GRID_UNIT;
-      ctx.strokeStyle = u === 0 ? 'rgba(56, 189, 248, 0.45)' : 'rgba(255, 255, 255, 0.1)';
+      ctx.strokeStyle = u === 0 ? 'rgba(56, 189, 248, 0.5)' : 'rgba(255, 255, 255, 0.1)';
       ctx.beginPath();
       ctx.moveTo(gx, minY);
       ctx.lineTo(gx, maxY);
       ctx.stroke();
 
       if (u !== 0 && u % 2 === 0) {
-        ctx.fillStyle = 'rgba(226, 232, 240, 0.65)';
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.68)';
         ctx.font = '10px monospace';
         ctx.textAlign = 'center';
         ctx.fillText(String(u * dir), gx, muzzle.y + 12);
@@ -603,28 +604,84 @@ export class Renderer {
 
     for (let v = -2; v <= rangeUnits; v++) {
       const gy = muzzle.y - v * GRID_UNIT;
-      ctx.strokeStyle = v === 0 ? 'rgba(56, 189, 248, 0.45)' : 'rgba(255, 255, 255, 0.1)';
+      ctx.strokeStyle = v === 0 ? 'rgba(56, 189, 248, 0.5)' : 'rgba(255, 255, 255, 0.1)';
       ctx.beginPath();
       ctx.moveTo(minX, gy);
       ctx.lineTo(maxX, gy);
       ctx.stroke();
 
       if (v > 0 && v % 2 === 0) {
-        ctx.fillStyle = 'rgba(226, 232, 240, 0.65)';
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.68)';
         ctx.font = '10px monospace';
         ctx.textAlign = 'right';
         ctx.fillText(String(v), muzzle.x - 5, gy + 3);
       }
     }
 
-    // 2. Subtle linear slope guide & rise/run triangle from muzzle
-    const linearGuide = sampleLinearGuide(muzzle.x, muzzle.y, aim, 5);
+    // 1b. Relative (x, y) coordinates above every living enemy tank
+    for (const other of state.tanks || []) {
+      if (!other || !other.alive || other.id === tank.id) continue;
+      const relX = Number((((other.x - muzzle.x) * dir) / GRID_UNIT).toFixed(1));
+      const relY = Number(((muzzle.y - other.y) / GRID_UNIT).toFixed(1));
+      const coordText = `(${relX}, ${relY >= 0 ? '+' : ''}${relY})`;
+
+      ctx.save();
+      ctx.font = 'bold 11px monospace';
+      const tw = ctx.measureText(coordText).width + 12;
+      const bx = other.x - tw / 2;
+      const by = other.y - 60;
+      ctx.fillStyle = 'rgba(7, 12, 22, 0.78)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw, 18, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#bae6fd';
+      ctx.textAlign = 'center';
+      ctx.fillText(coordText, other.x, by + 13);
+      ctx.restore();
+    }
+
+    // 1c. Previous-Shot Ghost Trail (so player can adjust m, b, k from last turn!)
+    if (!tank.isBot && tank.lastShot?.points?.length > 2) {
+      const pts = tank.lastShot.points;
+      ctx.save();
+      ctx.setLineDash([4, 7]);
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.48)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const mid = pts[Math.min(pts.length - 1, Math.floor(pts.length * 0.45))];
+      if (mid && tank.lastShot.equation) {
+        ctx.font = 'bold 10px monospace';
+        const lbl = `Last: ${tank.lastShot.equation}`;
+        const lw = ctx.measureText(lbl).width + 10;
+        ctx.fillStyle = 'rgba(15, 10, 32, 0.72)';
+        ctx.beginPath();
+        ctx.roundRect(mid.x - lw / 2, mid.y - 22, lw, 16, 5);
+        ctx.fill();
+        ctx.fillStyle = '#d8b4fe';
+        ctx.textAlign = 'center';
+        ctx.fillText(lbl, mid.x, mid.y - 10);
+      }
+      ctx.restore();
+    }
+
+    // 2. Linear slope guide y = mx + b & rise/run triangle
+    const linearGuide = sampleLinearGuide(muzzle.x, muzzle.y, aim, aimAssist === 'pro' ? 12 : 5);
     const guidePts = linearGuide?.linePoints || [];
     if (guidePts.length >= 2) {
       ctx.save();
-      ctx.setLineDash([5, 6]);
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.45)';
-      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = aimAssist === 'pro' ? 'rgba(250, 204, 21, 0.85)' : 'rgba(250, 204, 21, 0.45)';
+      ctx.lineWidth = aimAssist === 'pro' ? 2.5 : 2;
       ctx.beginPath();
       ctx.moveTo(guidePts[0].x, guidePts[0].y);
       for (let i = 1; i < guidePts.length; i++) {
@@ -660,89 +717,180 @@ export class Renderer {
       ctx.restore();
     }
 
-    // 3. Clear dotted trajectory line showing where the shot is aimed!
-    const rawPts = sampleTrajectoryPreview(muzzle.x, muzzle.y, aim, wind, tankType, weapon, 95);
-    const visiblePts = [];
-    let impactPoint = null;
+    // 3. Dotted trajectory arc (Rookie = 100% + crosshair, Classic = 40%, Pro Math = hidden!)
+    if (aimAssist !== 'pro') {
+      const rawPts = sampleTrajectoryPreview(muzzle.x, muzzle.y, aim, wind, tankType, weapon, 95);
+      const visiblePts = [];
+      let impactPoint = null;
+      let clusterSplitPt = null;
 
-    for (let i = 0; i < rawPts.length; i++) {
-      const pt = rawPts[i];
-      visiblePts.push(pt);
+      for (let i = 0; i < rawPts.length; i++) {
+        const pt = rawPts[i];
+        visiblePts.push(pt);
 
-      if (i > 1) {
-        if (pt.x < 0 || pt.x > WORLD_WIDTH || pt.y >= WATER_Y) {
-          impactPoint = pt;
-          break;
+        if (weapon?.id === 'cluster' && !clusterSplitPt && i > 2) {
+          const prev = rawPts[i - 1];
+          if (pt.y - prev.y > 1.8) clusterSplitPt = pt;
         }
-        if (terrain && terrain.isSolid(pt.x, pt.y)) {
-          impactPoint = pt;
-          break;
+
+        if (i > 1) {
+          if (pt.x < 0 || pt.x > WORLD_WIDTH || pt.y >= waterY) {
+            impactPoint = pt;
+            break;
+          }
+          if (terrain && terrain.isSolid(pt.x, pt.y)) {
+            impactPoint = pt;
+            break;
+          }
+        }
+      }
+
+      const isRookie = aimAssist === 'rookie';
+      const drawCount = isRookie
+        ? visiblePts.length
+        : Math.max(4, Math.floor(visiblePts.length * 0.42));
+
+      if (drawCount >= 2) {
+        ctx.save();
+        ctx.setLineDash(weapon?.id === 'laser' ? [12, 4] : [8, 8]);
+        ctx.lineDashOffset = -this.time * 28;
+        ctx.strokeStyle = weapon?.id === 'laser'
+          ? 'rgba(34, 211, 238, 0.92)'
+          : (weapon?.trailColor || 'rgba(250, 204, 21, 0.85)');
+        ctx.lineWidth = weapon?.id === 'laser' ? 3.5 : 3;
+        ctx.beginPath();
+        ctx.moveTo(visiblePts[0].x, visiblePts[0].y);
+        for (let i = 1; i < drawCount; i++) {
+          ctx.lineTo(visiblePts[i].x, visiblePts[i].y);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        for (let i = 1; i < drawCount; i += 2) {
+          const pt = visiblePts[i];
+          const t = i / drawCount;
+          const alpha = isRookie ? Math.max(0.35, 1 - t * 0.45) : Math.max(0.15, 1 - t * 0.85);
+          const radius = i % 4 === 1 ? 4.2 : 3.0;
+
+          ctx.fillStyle = weapon?.id === 'laser'
+            ? `rgba(165, 243, 252, ${alpha.toFixed(2)})`
+            : `rgba(255, 250, 220, ${alpha.toFixed(2)})`;
+          ctx.strokeStyle = `rgba(17, 17, 17, ${(alpha * 0.95).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Cluster bomb split indicator
+        if (clusterSplitPt && isRookie) {
+          ctx.save();
+          ctx.fillStyle = '#f97316';
+          ctx.strokeStyle = '#111';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(clusterSplitPt.x, clusterSplitPt.y, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.font = 'bold 10px monospace';
+          ctx.fillStyle = '#fdba74';
+          ctx.textAlign = 'center';
+          ctx.fillText('💥 SPLIT x5', clusterSplitPt.x, clusterSplitPt.y - 10);
+          ctx.restore();
+        }
+
+        // Bouncer reflection arrow preview
+        if (weapon?.id === 'bouncer' && isRookie && impactPoint && visiblePts.length >= 2 && terrain?.getNormal) {
+          const prev = visiblePts[visiblePts.length - 2];
+          const inVx = impactPoint.x - prev.x;
+          const inVy = impactPoint.y - prev.y;
+          const norm = terrain.getNormal(impactPoint.x, impactPoint.y);
+          const dot = inVx * norm.nx + inVy * norm.ny;
+          const rx = inVx - 2 * dot * norm.nx;
+          const ry = inVy - 2 * dot * norm.ny;
+          const rLen = Math.hypot(rx, ry) || 1;
+          const arrowLen = 46;
+          const ex = impactPoint.x + (rx / rLen) * arrowLen;
+          const ey = impactPoint.y + (ry / rLen) * arrowLen;
+
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = '#4ade80';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(impactPoint.x, impactPoint.y);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#4ade80';
+          ctx.beginPath();
+          ctx.arc(ex, ey, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Target crosshair at predicted impact point (Rookie mode)
+        if (isRookie && impactPoint) {
+          const pulse = 1 + Math.sin(this.time * 7) * 0.14;
+          const r = 11 * pulse;
+          ctx.save();
+          ctx.translate(impactPoint.x, impactPoint.y);
+          ctx.strokeStyle = '#111';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = weapon?.id === 'laser' ? '#22d3ee' : '#facc15';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.moveTo(-r - 5, 0);
+          ctx.lineTo(-r + 4, 0);
+          ctx.moveTo(r - 4, 0);
+          ctx.lineTo(r + 5, 0);
+          ctx.moveTo(0, -r - 5);
+          ctx.lineTo(0, -r + 4);
+          ctx.moveTo(0, r - 4);
+          ctx.lineTo(0, r + 5);
+          ctx.stroke();
+          ctx.restore();
         }
       }
     }
 
-    const drawCount = showFullGuide
-      ? visiblePts.length
-      : Math.max(4, Math.floor(visiblePts.length * 0.45));
-
-    if (drawCount >= 2) {
-      // Soft dashed connector line behind dots for crystal-clear readability
+    // 4. Bot comic speech bubble showing live y = mx + b calculation
+    if (tank.isBot && tank.speechBubble) {
       ctx.save();
-      ctx.setLineDash([8, 8]);
-      ctx.lineDashOffset = -this.time * 28;
-      ctx.strokeStyle = weapon?.trailColor || 'rgba(250, 204, 21, 0.85)';
-      ctx.lineWidth = 3;
+      ctx.font = 'bold 12px "Trebuchet MS", sans-serif';
+      const msg = tank.speechBubble;
+      const bw = ctx.measureText(msg).width + 20;
+      const bh = 28;
+      const bx = Math.max(10, Math.min(WORLD_WIDTH - bw - 10, tank.x - bw / 2));
+      const by = Math.max(12, tank.y - 84);
+
+      ctx.fillStyle = '#fef9c3';
+      ctx.strokeStyle = '#070b12';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(visiblePts[0].x, visiblePts[0].y);
-      for (let i = 1; i < drawCount; i++) {
-        ctx.lineTo(visiblePts[i].x, visiblePts[i].y);
-      }
+      ctx.roundRect(bx, by, bw, bh, 10);
+      ctx.fill();
       ctx.stroke();
+
+      // Tail triangle
+      ctx.beginPath();
+      ctx.moveTo(tank.x - 6, by + bh);
+      ctx.lineTo(tank.x + 6, by + bh);
+      ctx.lineTo(tank.x, by + bh + 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.fillText(msg, bx + bw / 2, by + 18);
       ctx.restore();
-
-      // Bold comic-outlined dots along the shot path
-      for (let i = 1; i < drawCount; i += 2) {
-        const pt = visiblePts[i];
-        const t = i / drawCount;
-        const alpha = showFullGuide ? Math.max(0.35, 1 - t * 0.45) : Math.max(0.15, 1 - t * 0.85);
-        const radius = i % 4 === 1 ? 4.4 : 3.2;
-
-        ctx.fillStyle = `rgba(255, 250, 220, ${alpha.toFixed(2)})`;
-        ctx.strokeStyle = `rgba(17, 17, 17, ${(alpha * 0.95).toFixed(2)})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-
-      // Target crosshair at predicted impact point when Full Guide is enabled
-      if (showFullGuide && impactPoint) {
-        const pulse = 1 + Math.sin(this.time * 7) * 0.14;
-        const r = 11 * pulse;
-        ctx.save();
-        ctx.translate(impactPoint.x, impactPoint.y);
-        ctx.strokeStyle = '#111';
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.moveTo(-r - 5, 0);
-        ctx.lineTo(-r + 4, 0);
-        ctx.moveTo(r - 4, 0);
-        ctx.lineTo(r + 5, 0);
-        ctx.moveTo(0, -r - 5);
-        ctx.lineTo(0, -r + 4);
-        ctx.moveTo(0, r - 4);
-        ctx.lineTo(0, r + 5);
-        ctx.stroke();
-        ctx.restore();
-      }
     }
 
     ctx.restore();
@@ -825,7 +973,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawHazardFluid(ctx, biome) {
+  _drawHazardFluid(ctx, biome, waterY = WATER_Y) {
     const isLava = biome.hazardType === 'lava';
     ctx.save();
 
@@ -834,7 +982,7 @@ export class Renderer {
     for (let x = 0; x <= WORLD_WIDTH; x += 20) {
       const wave =
         Math.sin(x * 0.03 + this.time * (isLava ? 2.2 : 3.4)) * (isLava ? 3 : 4.5);
-      ctx.lineTo(x, WATER_Y + wave);
+      ctx.lineTo(x, waterY + wave);
     }
     ctx.lineTo(WORLD_WIDTH, WORLD_HEIGHT);
     ctx.closePath();
@@ -847,8 +995,8 @@ export class Renderer {
     for (let x = 0; x <= WORLD_WIDTH; x += 20) {
       const wave =
         Math.sin(x * 0.03 + this.time * (isLava ? 2.2 : 3.4)) * (isLava ? 3 : 4.5);
-      if (x === 0) ctx.moveTo(x, WATER_Y + wave);
-      else ctx.lineTo(x, WATER_Y + wave);
+      if (x === 0) ctx.moveTo(x, waterY + wave);
+      else ctx.lineTo(x, waterY + wave);
     }
     ctx.strokeStyle = isLava ? '#fde047' : '#bae6fd';
     ctx.lineWidth = 2.5;

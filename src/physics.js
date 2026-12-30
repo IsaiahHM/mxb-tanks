@@ -54,6 +54,7 @@ function createProjectile(ownerId, weapon, muzzle, vx, vy, gEff, overrides = {})
     gEff,
     age: 0,
     bouncesLeft: weapon.id === 'bouncer' ? 3 : 0,
+    bouncesUsed: 0,
     drillTimeLeft: weapon.id === 'drill' ? 0.45 : 0,
     hasSplit: false,
     isSubmunition: false,
@@ -93,10 +94,10 @@ export function spawnWeaponProjectiles(tank, weapon, tankType) {
   return [createProjectile(tank.id, resolvedWeapon, muzzle, vx, vy, gEff)];
 }
 
-function applyDamageAndKnockback(state, x, y, radius, weapon, attackerTank, isSubmunition, callbacks) {
+function applyDamageAndKnockback(state, x, y, radius, weapon, attackerTank, isSubmunition, callbacks, shotMeta = {}) {
   const attackerType = attackerTank ? getTankType(attackerTank.tankTypeId) : null;
   const baseDamage = (weapon?.damage ?? 28) * (isSubmunition ? 0.48 : 1) * (attackerType?.damageMult ?? 1);
-  const isFrostbyte = attackerType?.id === 'frostbyte';
+  const isFrostbyte = attackerType?.id === 'frostbyte' || attackerType?.chillsTarget;
   const isQuake = weapon?.id === 'quake';
   const baseKnockback = isQuake ? (weapon?.knockback ?? 360) : (weapon?.knockback ?? 160);
 
@@ -115,13 +116,19 @@ function applyDamageAndKnockback(state, x, y, radius, weapon, attackerTank, isSu
     }
 
     const targetType = getTankType(tank.tankTypeId);
-    if (targetType?.id === 'titan') {
-      dmg *= 0.85;
+    if (targetType?.armorMult && targetType.armorMult !== 1) {
+      dmg *= targetType.armorMult;
     }
 
     const finalDmg = Math.max(1, Math.round(dmg));
     tank.hp = Math.max(0, tank.hp - finalDmg);
-    callbacks?.onDamage?.(tank, finalDmg, attackerTank?.id);
+    const distFromAttacker = attackerTank ? Math.hypot(tank.x - attackerTank.x, tank.y - attackerTank.y) : 0;
+    callbacks?.onDamage?.(tank, finalDmg, attackerTank?.id, {
+      ...shotMeta,
+      weaponId: weapon?.id || 'standard',
+      directHitDist: distCenter,
+      distFromAttacker,
+    });
 
     if (attackerTank && tank.id !== attackerTank.id) {
       const coinReward = Math.max(2, Math.round(finalDmg * 0.4));
@@ -150,9 +157,9 @@ function applyDamageAndKnockback(state, x, y, radius, weapon, attackerTank, isSu
   }
 }
 
-function explodeAt(state, terrain, x, y, weapon, attackerTank, isSubmunition, callbacks) {
+function explodeAt(state, terrain, x, y, weapon, attackerTank, isSubmunition, callbacks, shotMeta = {}) {
   const attackerType = attackerTank ? getTankType(attackerTank.tankTypeId) : null;
-  const radiusMult = (isSubmunition ? 0.55 : 1) * (attackerType?.id === 'dreadnought' ? 1.15 : 1);
+  const radiusMult = (isSubmunition ? 0.55 : 1) * (attackerType?.blastMult ?? 1);
   const blastRadius = (weapon?.blastRadius ?? weapon?.radius ?? 38) * radiusMult;
   const craterRadius = (weapon?.craterRadius ?? weapon?.blastRadius ?? weapon?.radius ?? 38) * radiusMult;
 
@@ -170,7 +177,7 @@ function explodeAt(state, terrain, x, y, weapon, attackerTank, isSubmunition, ca
     });
   }
 
-  applyDamageAndKnockback(state, x, y, blastRadius, weapon, attackerTank, isSubmunition, callbacks);
+  applyDamageAndKnockback(state, x, y, blastRadius, weapon, attackerTank, isSubmunition, callbacks, shotMeta);
 }
 
 function resolveLaserBeam(p, state, terrain, weapon, attackerTank, callbacks) {
@@ -370,6 +377,7 @@ export function stepProjectiles(state, terrain, dt, callbacks = {}) {
             p.vy = (p.vy - 2 * dot * normY) * 0.78;
           }
           p.bouncesLeft -= 1;
+          p.bouncesUsed = (p.bouncesUsed || 0) + 1;
           p.x += normX * 2;
           p.y += normY * 2;
           callbacks?.onBounce?.(p.x, p.y);
@@ -378,7 +386,10 @@ export function stepProjectiles(state, terrain, dt, callbacks = {}) {
 
         p.x = nx;
         p.y = ny;
-        explodeAt(state, terrain, nx, ny, weapon, attackerTank, p.isSubmunition, callbacks);
+        explodeAt(state, terrain, nx, ny, weapon, attackerTank, p.isSubmunition, callbacks, {
+          bouncesUsed: p.bouncesUsed || 0,
+          isLaser: p.isLaser,
+        });
         p.alive = false;
         break;
       }
@@ -410,6 +421,7 @@ export function stepProjectiles(state, terrain, dt, callbacks = {}) {
  */
 export function stepTanksAndCrates(state, terrain, dt, callbacks = {}) {
   const footOffset = TANK_RADIUS * 0.7;
+  const waterLevel = state.waterY ?? WATER_Y;
 
   for (const tank of state.tanks || []) {
     if (!tank.alive) continue;
@@ -434,7 +446,7 @@ export function stepTanksAndCrates(state, terrain, dt, callbacks = {}) {
       tank.vx *= Math.pow(0.45, dt);
     }
 
-    if (tank.y >= WATER_Y) {
+    if (tank.y >= waterLevel) {
       tank.hp = 0;
       tank.alive = false;
       callbacks?.onKill?.(tank, null);
@@ -457,7 +469,7 @@ export function stepTanksAndCrates(state, terrain, dt, callbacks = {}) {
       crate.landed = true;
     }
 
-    if (crate.y >= WATER_Y) {
+    if (crate.y >= waterLevel) {
       crate.alive = false;
       continue;
     }

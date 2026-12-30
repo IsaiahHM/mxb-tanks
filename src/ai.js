@@ -32,19 +32,33 @@ function getAvailableWeapons(bot) {
   });
 }
 
-function chooseWeapon(bot, target, dist, availableWeapons) {
+function chooseWeapon(bot, target, dist, availableWeapons, biomeId = 'hills') {
   const byId = new Map(availableWeapons.map((w) => [w.id, w]));
   if (bot.botDifficulty === 'easy') {
-    return byId.get('standard') || availableWeapons[0];
+    if (Math.random() < 0.8) return byId.get('standard') || availableWeapons[0];
+    return byId.get('bouncer') || byId.get('standard') || availableWeapons[0];
   }
 
-  // Prefer high-impact or tactical weapons when available
+  if (bot.botDifficulty === 'hard') {
+    // Hard bots are cave-aware and prefer Laser/Drill/Bouncer in tight spaces
+    const hardOrder = biomeId === 'caves'
+      ? ['laser', 'bouncer', 'drill', 'homing', 'triple_volley', 'standard']
+      : dist < 270
+        ? ['nuke', 'quake', 'triple_volley', 'napalm', 'laser', 'standard']
+        : ['laser', 'homing', 'cluster', 'drill', 'nuke', 'standard'];
+    for (const id of hardOrder) {
+      if (byId.has(id) && (id === 'standard' || Math.random() < 0.78)) {
+        return byId.get(id);
+      }
+    }
+  }
+
   const preferredOrder = dist < 260
-    ? ['nuke', 'quake', 'triple_volley', 'napalm', 'cluster', 'standard']
-    : ['homing', 'cluster', 'nuke', 'triple_volley', 'drill', 'bouncer', 'standard'];
+    ? ['quake', 'triple_volley', 'napalm', 'cluster', 'standard']
+    : ['homing', 'cluster', 'triple_volley', 'bouncer', 'drill', 'standard'];
 
   for (const id of preferredOrder) {
-    if (byId.has(id) && (id === 'standard' || Math.random() < 0.7)) {
+    if (byId.has(id) && (id === 'standard' || Math.random() < 0.6)) {
       return byId.get(id);
     }
   }
@@ -138,7 +152,7 @@ export function computeBotTurn(bot, state, terrain) {
   const dir = target.x >= bot.x ? 1 : -1;
   const tankType = getTankType(bot.tankTypeId);
   const availableWeapons = getAvailableWeapons(bot);
-  const weapon = chooseWeapon(bot, target, distToTarget, availableWeapons);
+  const weapon = chooseWeapon(bot, target, distToTarget, availableWeapons, state.biomeId);
   const wind = state.wind || 0;
 
   // Optional tactical movement
@@ -189,10 +203,19 @@ export function computeBotTurn(bot, state, terrain) {
   const noisyB = bestAim.b + (Math.random() * 2 - 1) * noise.b;
   const noisyK = bestAim.k + (Math.random() * 2 - 1) * noise.k;
 
+  const taunts = {
+    easy: ['Trying slope', 'Hope this lands!', 'Math time!'],
+    medium: ['Dialing in', 'Watch this arc!', 'Calculating'],
+    hard: ['Locked on!', 'Precision slope:', 'Pure math:'],
+  };
+  const pool = taunts[difficulty] || taunts.medium;
+  const tauntPrefix = pool[Math.floor(Math.random() * pool.length)];
+
   return {
     moveDir,
     moveDuration,
     weaponId: weapon.id,
+    tauntPrefix,
     targetAim: {
       m: snapToStep(noisyM, AIM_LIMITS.mStep, AIM_LIMITS.mMin, AIM_LIMITS.mMax),
       b: snapToStep(noisyB, AIM_LIMITS.bStep, AIM_LIMITS.bMin, AIM_LIMITS.bMax),
