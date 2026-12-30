@@ -1,5 +1,5 @@
 /**
- * Arsenal definitions for Slope Tanks.
+ * Arsenal definitions for MXB Tanks.
  * Each weapon integrates with the y = mx + b + kx^2 trajectory system.
  */
 export const WEAPONS = [

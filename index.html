@@ -4,23 +4,23 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0c172a" />
-  <meta name="description" content="Slope Tanks: Turn-based artillery tank battle powered by y = mx + b trajectory math. Unlock 20 tanks, 8 arenas, and battle friends or bots!" />
-  <title>Slope Tanks — y = mx + b Artillery</title>
+  <meta name="description" content="MXB Tanks: Turn-based artillery tank battle powered by y = mx + b trajectory math. Unlock 20 tanks, 8 arenas, and battle friends or bots!" />
+  <title>MXB Tanks — y = mx + b Artillery</title>
 
   <!-- Open Graph / Social Link Preview -->
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Slope Tanks — Aim with y = mx + b" />
+  <meta property="og:title" content="MXB Tanks — Aim with y = mx + b" />
   <meta property="og:description" content="Turn-based tank artillery game! Adjust slope (m), power (b), and curve (k) to blast rivals across 8 destructible arenas with 20 unlockable tanks." />
-  <meta property="og:image" content="https://isaiahhm.github.io/slope-tanks/og-preview.jpg" />
+  <meta property="og:image" content="https://isaiahhm.github.io/mxb-tanks/og-preview.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Slope Tanks — Aim with y = mx + b artillery tank battle preview" />
+  <meta property="og:image:alt" content="MXB Tanks — Aim with y = mx + b artillery tank battle preview" />
 
   <!-- Twitter / Discord / iMessage Card -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Slope Tanks — Aim with y = mx + b" />
+  <meta name="twitter:title" content="MXB Tanks — Aim with y = mx + b" />
   <meta name="twitter:description" content="Turn-based tank artillery game! Adjust slope (m), power (b), and curve (k) to blast rivals across 8 destructible arenas with 20 unlockable tanks." />
-  <meta name="twitter:image" content="https://isaiahhm.github.io/slope-tanks/og-preview.jpg" />
+  <meta name="twitter:image" content="https://isaiahhm.github.io/mxb-tanks/og-preview.jpg" />
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -34,11 +34,9 @@
     <section id="lobby-screen" class="screen active" aria-label="Game Lobby">
       <header class="lobby-header">
         <div class="brand-wrap">
-          <img class="brand-logo" src="./assets/icon.svg" alt="Slope Tanks emblem" width="68" height="68" />
+          <img class="brand-logo" src="./assets/icon.svg" alt="MXB Tanks emblem" width="56" height="56" />
           <div class="title-block">
-            <div class="title-badge">⚡ MATH ARTILLERY ARENA</div>
-            <h1 class="game-title">SLOPE <span>TANKS</span></h1>
-            <p class="game-subtitle">Master <code>y = mx + b</code> &bull; Collect 20 tanks &bull; Unlock epic arenas!</p>
+            <h1 class="game-title">MXB <span>TANKS</span></h1>
           </div>
         </div>
         <div class="header-actions">
@@ -46,8 +44,9 @@
             <span class="coin-icon">🪙</span>
             <span id="lobby-coins">0</span>
           </div>
-          <button id="open-shop-btn" class="btn btn-yellow" type="button">🛒 Tank &amp; Map Shop</button>
-          <button id="install-app-btn" class="btn btn-cyan hidden" type="button">📲 Install App</button>
+          <button id="open-shop-btn" class="btn btn-yellow" type="button">🛒 Shop</button>
+          <button id="open-help-btn" class="btn btn-ghost" type="button">❓ Help</button>
+          <button id="install-app-btn" class="btn btn-cyan hidden" type="button">📲 Install</button>
         </div>
       </header>
 
@@ -68,7 +67,7 @@
               </label>
               <label id="server-url-field" class="field hidden">
                 <span>Relay Server URL</span>
-                <input id="mp-server-url" type="url" placeholder="https://slope-tanks-relay.your-subdomain.workers.dev" />
+                <input id="mp-server-url" type="url" placeholder="https://mxb-tanks-relay.your-subdomain.workers.dev" />
               </label>
             </div>
             <div class="room-actions">
@@ -82,9 +81,9 @@
           </div>
 
           <div class="section-head">
-            <h2>🛡️ Squad Roster <span class="badge-sub">2–6 Tanks</span></h2>
+            <h2>🛡️ Squad <span class="badge-sub">2–6</span></h2>
             <div class="roster-controls">
-              <button id="add-player-btn" class="btn btn-small btn-green" type="button">+ Add Tank</button>
+              <button id="add-player-btn" class="btn btn-small btn-green" type="button">+ Add</button>
               <button id="remove-player-btn" class="btn btn-small btn-ghost" type="button">− Remove</button>
             </div>
           </div>
@@ -93,25 +92,24 @@
 
         <!-- Right column: Battlefield Settings -->
         <div class="lobby-card settings-card">
-          <h2>🗺️ Battlefield Setup</h2>
+          <h2>🗺️ Arena</h2>
 
           <div class="setting-group">
-            <label class="setting-label">Pick Your Arena <span class="setting-hint">(Unlock 3 more in the Shop!)</span></label>
             <div id="biome-selector" class="biome-grid"></div>
           </div>
 
           <div class="setting-group">
-            <label class="setting-label">🎯 Aim Assist Difficulty</label>
+            <label class="setting-label">Aim Assist</label>
             <div class="pill-group pill-group--3" id="aim-assist-selector">
-              <button class="pill-btn active" data-assist="rookie" type="button">🟢 Rookie (Full)</button>
-              <button class="pill-btn" data-assist="classic" type="button">🟡 Classic (+20%🪙)</button>
-              <button class="pill-btn" data-assist="pro" type="button">🔥 Pro Math (+50%🪙)</button>
+              <button class="pill-btn active" data-assist="rookie" type="button">🟢 Rookie</button>
+              <button class="pill-btn" data-assist="classic" type="button">🟡 Classic +20%🪙</button>
+              <button class="pill-btn" data-assist="pro" type="button">🔥 Pro +50%🪙</button>
             </div>
           </div>
 
           <div class="setting-row-split">
             <div class="setting-group">
-              <label class="setting-label">Turn Timer</label>
+              <label class="setting-label">Timer</label>
               <div class="pill-group" id="timer-selector">
                 <button class="pill-btn" data-seconds="20" type="button">20s</button>
                 <button class="pill-btn active" data-seconds="30" type="button">30s</button>
@@ -121,25 +119,12 @@
             </div>
 
             <div class="setting-group toggle-card">
-              <label for="wind-toggle" class="setting-label">💨 Dynamic Wind</label>
-              <label class="switch">
-                <input id="wind-toggle" type="checkbox" checked />
-                <span class="switch-label">Active</span>
-              </label>
+              <label for="wind-toggle" class="setting-label">💨 Wind</label>
+              <input id="wind-toggle" type="checkbox" checked />
             </div>
           </div>
 
-          <div class="math-primer">
-            <h3>🎯 How to Play &amp; Aim with <code>y = mx + b</code></h3>
-            <div class="primer-chips">
-              <div class="primer-chip chip-m"><strong>m</strong> Slope → Shoot higher or lower</div>
-              <div class="primer-chip chip-b"><strong>b</strong> Power → Shoot closer or further</div>
-              <div class="primer-chip chip-k"><strong>k</strong> Curve → Straighter laser or high lob</div>
-              <div class="primer-chip chip-loot">📦 Start with <strong>1 of every weapon</strong> — grab drop crates or KO tanks for bonus ammo!</div>
-            </div>
-          </div>
-
-          <button id="start-battle-btn" class="btn btn-start" type="button">🚀 LAUNCH BATTLE</button>
+          <button id="start-battle-btn" class="btn btn-start" type="button">🚀 PLAY</button>
         </div>
       </main>
     </section>
@@ -154,15 +139,16 @@
           <div id="sudden-death-badge" class="hud-pill hud-pill--sd hidden">⚠️ SUDDEN DEATH</div>
         </div>
         <div class="hud-center">
-          <div id="status-banner" class="status-banner">Edit the equation below and FIRE!</div>
+          <div id="status-banner" class="status-banner">Player 1</div>
         </div>
         <div class="hud-right">
           <div class="coin-pill coin-pill--sm">
             <span class="coin-icon">🪙</span>
             <span id="battle-coins">0</span>
           </div>
+          <button id="battle-help-btn" class="btn btn-small btn-ghost" type="button" title="Help">❓</button>
           <button id="mute-btn" class="btn btn-small btn-ghost" type="button" title="Toggle Sound">🔊</button>
-          <button id="leave-battle-btn" class="btn btn-small btn-danger" type="button">🏠 Lobby</button>
+          <button id="leave-battle-btn" class="btn btn-small btn-danger" type="button">🏠</button>
         </div>
       </header>
 
@@ -191,7 +177,7 @@
                 <button id="m-inc" class="slot-step" type="button" aria-label="Increase slope">+</button>
               </div>
               <input id="m-slider" class="slot-slider" type="range" min="-3" max="3" step="0.1" value="1.0" aria-label="Slope m slider" />
-              <span class="eq-slot-tag"><strong>m</strong> Slope (Up/Down)</span>
+              <span class="eq-slot-tag"><strong>m</strong> Slope</span>
             </div>
 
             <span class="eq-symbol eq-op">x +</span>
@@ -204,7 +190,7 @@
                 <button id="b-inc" class="slot-step" type="button" aria-label="Increase power">+</button>
               </div>
               <input id="b-slider" class="slot-slider" type="range" min="1" max="15" step="0.5" value="8.0" aria-label="Power b slider" />
-              <span class="eq-slot-tag"><strong>b</strong> Power (Far/Near)</span>
+              <span class="eq-slot-tag"><strong>b</strong> Power</span>
             </div>
 
             <span class="eq-divider" aria-hidden="true">•</span>
@@ -217,7 +203,7 @@
                 <button id="k-inc" class="slot-step" type="button" aria-label="Increase curve">+</button>
               </div>
               <input id="k-slider" class="slot-slider" type="range" min="0.25" max="2" step="0.05" value="1.0" aria-label="Curve k slider" />
-              <span class="eq-slot-tag"><strong>k</strong> Curve (Flat/Lob)</span>
+              <span class="eq-slot-tag"><strong>k</strong> Curve</span>
             </div>
 
             <code id="equation-display" class="sr-only">y = 1x + 8</code>
@@ -237,6 +223,7 @@
               </div>
             </div>
             <button id="move-right-btn" class="btn btn-small btn-ghost" type="button">D ▶</button>
+            <button id="jump-pack-btn" class="btn btn-small btn-cyan" type="button" title="One-time boost pack (J) to escape craters or hills">🚀 Jump (1)</button>
             <select id="aim-assist-select" class="assist-select" aria-label="Aim Assist Mode" title="Switch Aim Assist Tier">
               <option value="rookie">🟢 Rookie</option>
               <option value="classic">🟡 Classic (+20%🪙)</option>
@@ -245,9 +232,8 @@
           </div>
 
           <div class="weapon-dropdown-wrap">
-            <label for="weapon-select" class="weapon-select-label">🚀 AMMO:</label>
             <select id="weapon-select" class="weapon-select" aria-label="Select Ammo Type"></select>
-            <div id="weapon-info" class="weapon-info">💣 Standard Shell — Balanced arc &bull; DMG 30</div>
+            <div id="weapon-info" class="weapon-info">DMG 30</div>
           </div>
         </div>
       </footer>
@@ -267,6 +253,55 @@
           </div>
         </header>
         <div id="shop-content" class="shop-content"></div>
+      </div>
+    </div>
+
+    <!-- HELP MODAL -->
+    <div id="help-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="modal-card help-card">
+        <header class="modal-header">
+          <h2 id="help-title">❓ How to Play</h2>
+          <button id="close-help-btn" class="btn btn-small btn-danger" type="button">✕ Close</button>
+        </header>
+        <div class="help-grid">
+          <div class="help-box">
+            <h3>📐 Aim with <code>y = mx + b</code></h3>
+            <ul>
+              <li><strong>m (Slope)</strong> — Higher shoots up, negative shoots down into caves.</li>
+              <li><strong>b (Power)</strong> — Higher shoots further, lower shoots closer.</li>
+              <li><strong>k (Curve)</strong> — Lower is straighter, higher lobs over hills.</li>
+              <li><strong>◀ L / R ▶</strong> — Flip left or right firing direction.</li>
+              <li>Enemy tanks show <strong>(x, y)</strong> coordinates relative to your muzzle (hint: <code>m ≈ y / x</code>).</li>
+            </ul>
+          </div>
+          <div class="help-box">
+            <h3>🎮 Controls &amp; Turn Rules</h3>
+            <ul>
+              <li><strong>A / D</strong> or <strong>◀ / ▶</strong> — Drive your tank (uses turn fuel).</li>
+              <li><strong>J</strong> or <strong>🚀 Jump</strong> — One-time Jump Pack boost to escape stuck craters!</li>
+              <li><strong>Space</strong> or <strong>🔥 FIRE!</strong> — Launch your shot.</li>
+              <li><strong>Previous Shot</strong> — A violet ghost arc shows your last shot so you can adjust next turn.</li>
+              <li><strong>Sudden Death</strong> — After Turn 14, water/lava rises every turn!</li>
+            </ul>
+          </div>
+          <div class="help-box">
+            <h3>🚀 Ammo, Crates &amp; Coins</h3>
+            <ul>
+              <li>You start every battle with <strong>∞ Standard</strong> + <strong>×1 of every special weapon</strong>.</li>
+              <li>Earn extra special ammo from <strong>falling drop boxes</strong> or by <strong>knocking out enemy tanks (+1)</strong>.</li>
+              <li>Spend coins in <strong>🛒 Shop</strong> to unlock <strong>20 tanks</strong> and <strong>3 bonus maps</strong>.</li>
+            </ul>
+          </div>
+          <div class="help-box">
+            <h3>🏆 Aim Assist &amp; Trick Shots</h3>
+            <ul>
+              <li><strong>🟢 Rookie</strong> — Full dotted arc &amp; crosshair (1× coins).</li>
+              <li><strong>🟡 Classic</strong> — Short arc only (<strong>+20% coins</strong>).</li>
+              <li><strong>🔥 Pro</strong> — Straight tangent line only (<strong>+50% coins</strong>).</li>
+              <li>Bonus coins for <strong>🎯 Bullseyes</strong>, <strong>📐 Bank Shots</strong>, <strong>⚡ Linear Snipes</strong> &amp; <strong>🚀 Long Shots</strong>!</li>
+            </ul>
+          </div>
+        </div>
       </div>
     </div>
 

@@ -185,7 +185,7 @@ export class MultiplayerClient {
       if (typeof BroadcastChannel === 'undefined') {
         throw new Error('BroadcastChannel is not supported in this browser.');
       }
-      this._channel = new BroadcastChannel(`slope_tanks_room_${this.roomCode}`);
+      this._channel = new BroadcastChannel(`mxb_tanks_room_${this.roomCode}`);
       this._channel.onmessage = (event) => {
         const msg = event.data;
         if (!msg || msg.senderId === this.clientId) return;

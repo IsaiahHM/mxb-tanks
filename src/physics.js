@@ -432,6 +432,12 @@ export function stepTanksAndCrates(state, terrain, dt, callbacks = {}) {
     tank.x = clamp(tank.x + tank.vx * dt, TANK_RADIUS, WORLD_WIDTH - TANK_RADIUS);
     tank.y += tank.vy * dt;
 
+    // Prevent jumping through cave ceilings
+    if (tank.vy < 0 && isTerrainSolid(terrain, tank.x, tank.y - TANK_RADIUS * 0.8)) {
+      tank.vy = 20;
+      tank.y += 4;
+    }
+
     if (isTerrainSolid(terrain, tank.x, tank.y + footOffset)) {
       let lift = 0;
       while (lift < 20 && isTerrainSolid(terrain, tank.x, tank.y + footOffset)) {

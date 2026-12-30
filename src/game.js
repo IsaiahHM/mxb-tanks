@@ -41,6 +41,10 @@ const els = {
   closeShopBtn: document.getElementById('close-shop-btn'),
   shopModal: document.getElementById('shop-modal'),
   shopContent: document.getElementById('shop-content'),
+  openHelpBtn: document.getElementById('open-help-btn'),
+  battleHelpBtn: document.getElementById('battle-help-btn'),
+  closeHelpBtn: document.getElementById('close-help-btn'),
+  helpModal: document.getElementById('help-modal'),
   installBtn: document.getElementById('install-app-btn'),
 
   modeTabs: document.querySelectorAll('.mode-tab'),
@@ -93,6 +97,7 @@ const els = {
 
   moveLeftBtn: document.getElementById('move-left-btn'),
   moveRightBtn: document.getElementById('move-right-btn'),
+  jumpPackBtn: document.getElementById('jump-pack-btn'),
   fuelBar: document.getElementById('fuel-bar'),
   fireBtn: document.getElementById('fire-btn'),
   weaponSelect: document.getElementById('weapon-select'),
@@ -204,6 +209,18 @@ els.openShopBtn?.addEventListener('click', () => openShop());
 els.closeShopBtn?.addEventListener('click', () => {
   audio.playClick();
   els.shopModal.classList.add('hidden');
+});
+
+function openHelp() {
+  audio.playClick();
+  els.helpModal?.classList.remove('hidden');
+}
+
+els.openHelpBtn?.addEventListener('click', openHelp);
+els.battleHelpBtn?.addEventListener('click', openHelp);
+els.closeHelpBtn?.addEventListener('click', () => {
+  audio.playClick();
+  els.helpModal?.classList.add('hidden');
 });
 
 /* -------------------------------------------------------------------------- */
@@ -516,6 +533,12 @@ mp.onMessage((msg) => {
     return;
   }
 
+  if (type === 'jump_pack' && payload) {
+    const tank = state.tanks.find((t) => t.id === payload.tankId);
+    if (tank) triggerJumpPack(tank, true);
+    return;
+  }
+
   if (type === 'fire_shot' && payload) {
     const tank = state.tanks.find((t) => t.id === payload.tankId);
     if (tank) {
@@ -560,6 +583,7 @@ function createTankFromSlot(slot, idx, spawn) {
     alive: true,
     facing: dir,
     chilled: false,
+    jumpPackAvailable: true,
     aim: { m: 1.0, b: 8.0, k: 1.0, dir },
     fireTicks: 0,
     selectedWeaponId: 'standard',
@@ -764,18 +788,23 @@ function updateBattleHUD() {
 
   if (state.phase === 'AIMING' && tank) {
     els.statusBanner.textContent = tank.isBot
-      ? `🤖 ${tank.name} is calculating y = mx + b...`
+      ? `🤖 ${tank.name}`
       : isLocalTurn(tank)
-        ? `🎯 ${tank.name}: Dial m, b, k and FIRE!`
-        : `⏳ Waiting for ${tank.name}...`;
+        ? `🎯 ${tank.name}'s Turn`
+        : `⏳ ${tank.name}`;
   } else if (state.phase === 'FIRING') {
-    els.statusBanner.textContent = '💥 Projectile in flight!';
+    els.statusBanner.textContent = '💥 Firing!';
   }
 
   const canControl = state.phase === 'AIMING' && isLocalTurn(tank);
   els.fireBtn.disabled = !canControl;
   els.moveLeftBtn.disabled = !canControl;
   els.moveRightBtn.disabled = !canControl;
+  if (els.jumpPackBtn) {
+    const hasPack = Boolean(tank?.jumpPackAvailable);
+    els.jumpPackBtn.disabled = !canControl || !hasPack;
+    els.jumpPackBtn.textContent = hasPack ? '🚀 Jump (1)' : '🚀 Used';
+  }
 }
 
 function renderWeaponBar(tank) {
@@ -804,7 +833,20 @@ function renderWeaponBar(tank) {
   if (els.weaponInfo) {
     const activeW = getWeapon(tank.selectedWeaponId);
     if (activeW) {
-      els.weaponInfo.textContent = `${activeW.icon} ${activeW.name} — ${activeW.mathTip} • DMG ${activeW.damage}`;
+      const shortEffects = {
+        standard: 'Classic shell',
+        bouncer: 'Bounces ×3',
+        cluster: 'Splits ×5',
+        triple_volley: '3-shell spread',
+        drill: 'Tunnels rock',
+        napalm: 'Burning fire',
+        quake: 'Heavy knockback',
+        laser: 'Straight line',
+        homing: 'Seeks target',
+        nuke: 'Huge blast',
+      };
+      const tag = shortEffects[activeW.id] || activeW.name;
+      els.weaponInfo.textContent = `${tag} • DMG ${activeW.damage}`;
     }
   }
 }
@@ -906,6 +948,10 @@ window.addEventListener('keydown', (e) => {
 
   if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') keysHeld.left = true;
   if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') keysHeld.right = true;
+  if (e.key === 'j' || e.key === 'J') {
+    const tank = getActiveTank();
+    if (tank && isLocalTurn(tank)) triggerJumpPack(tank, false);
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     const tank = getActiveTank();
@@ -929,6 +975,31 @@ function bindHoldMove(btn, dirKey) {
 }
 bindHoldMove(els.moveLeftBtn, 'left');
 bindHoldMove(els.moveRightBtn, 'right');
+
+function triggerJumpPack(tank, fromRemote = false) {
+  if (!tank || !tank.alive || state.phase !== 'AIMING' || !tank.jumpPackAvailable) return;
+  tank.jumpPackAvailable = false;
+  const dir = tank.aim?.dir || tank.facing || 1;
+  tank.facing = dir;
+  tank.y = Math.max(24, tank.y - 8);
+  tank.vy = -345;
+  tank.vx = dir * 155;
+
+  renderer.spawnExplosion(tank.x, tank.y + 12, 22, '#38bdf8', 18);
+  renderer.spawnDust(tank.x, tank.y + 14, 10);
+  renderer.spawnFloatingText(tank.x, tank.y - 30, '🚀 JUMP PACK!', '#38bdf8');
+  audio.playFire('homing');
+  updateBattleHUD();
+
+  if (!fromRemote && lobby.mode !== 'local' && mp.connected) {
+    mp.sendAction('jump_pack', { tankId: tank.id });
+  }
+}
+
+els.jumpPackBtn?.addEventListener('click', () => {
+  const tank = getActiveTank();
+  if (tank && isLocalTurn(tank)) triggerJumpPack(tank, false);
+});
 
 /* -------------------------------------------------------------------------- */
 /*                              FIRING & PHYSICS                              */

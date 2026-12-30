@@ -1,6 +1,6 @@
 {
-  "name": "Slope Tanks — y = mx + b Artillery",
-  "short_name": "Slope Tanks",
+  "name": "MXB Tanks — y = mx + b Artillery",
+  "short_name": "MXB Tanks",
   "description": "Turn-based artillery tank battle powered by y = mx + b trajectory math.",
   "start_url": "./index.html",
   "display": "standalone",

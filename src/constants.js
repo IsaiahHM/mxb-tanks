@@ -1,5 +1,5 @@
 /**
- * Shared constants and data-structure contracts for Slope Tanks.
+ * Shared constants and data-structure contracts for MXB Tanks.
  * All 4 teams import from this file so modules integrate cleanly.
  */
 
@@ -18,7 +18,7 @@ export const TANK_RADIUS = 20;
 export const BARREL_LENGTH = 28;
 export const DEFAULT_TURN_SECONDS = 30;
 
-export const STORAGE_KEY = 'slope_tanks_save_v1';
+export const STORAGE_KEY = 'mxb_tanks_save_v1';
 
 export const BIOMES = [
   'hills',

@@ -1,4 +1,4 @@
-# Slope Tanks
+# MXB Tanks
 
 A zero-build HTML5 Canvas + ES Modules turn-based artillery game powered by **`y = mx + b`** linear-and-parabolic trajectory math.
 
@@ -26,7 +26,7 @@ Then open [http://localhost:8765](http://localhost:8765) in your browser.
 
 1. Serve over `localhost` or HTTPS.
 2. Click the **📲 Install App** button in the Lobby header (when prompted by Chromium/Edge/Android) or use your browser's **Install / Add to Home Screen** menu.
-3. Once installed, Slope Tanks runs in standalone landscape mode and caches its app shell for offline play.
+3. Once installed, MXB Tanks runs in standalone landscape mode and caches its app shell for offline play.
 
 ## Deploy Online Multiplayer Relay (Cloudflare Workers)
 

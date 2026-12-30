@@ -48,7 +48,7 @@ export class ProfileStore {
   _load() {
     const defaults = createDefaultProfile();
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('slope_tanks_save_v1');
       if (!raw) return defaults;
       const parsed = JSON.parse(raw);
       const ownedTanks =

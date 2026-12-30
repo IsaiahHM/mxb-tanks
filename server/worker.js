@@ -10,7 +10,7 @@ const CORS_HEADERS = {
 };
 
 /**
- * Durable Object managing WebSocket relay for a single Slope Tanks room.
+ * Durable Object managing WebSocket relay for a single MXB Tanks room.
  */
 export class GameRoom extends DurableObject {
   /**
@@ -145,7 +145,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/' || url.pathname === '/health') {
       return new Response(
-        JSON.stringify({ ok: true, service: 'slope-tanks-relay' }),
+        JSON.stringify({ ok: true, service: 'mxb-tanks-relay' }),
         { headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } }
       );
     }

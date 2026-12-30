@@ -1150,6 +1150,46 @@ body::before {
   text-align: center;
 }
 
+.help-card {
+  max-width: 740px;
+}
+
+.help-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.help-box {
+  background: var(--bg-input);
+  border: 1.5px solid var(--border-glow);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.help-box h3 {
+  font-size: 0.95rem;
+  color: var(--arcade-yellow);
+}
+
+.help-box code {
+  color: var(--arcade-cyan);
+  font-weight: 900;
+}
+
+.help-box ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.83rem;
+  color: #cbd5e1;
+  line-height: 1.38;
+}
+
 .victory-card {
   max-width: 500px;
   text-align: center;
@@ -1197,6 +1237,10 @@ body::before {
 }
 
 @media (max-width: 640px) {
+  .help-grid {
+    grid-template-columns: 1fr;
+  }
+
   .roster-row {
     grid-template-columns: 14px 1fr;
   }
