@@ -466,7 +466,7 @@ export class Renderer {
 
   _drawTank(ctx, tank, isActive) {
     const tankType = getTankType(tank.tankTypeId);
-    drawTankSprite(ctx, tank, tankType, isActive);
+    drawTankSprite(ctx, tank, tankType, isActive, this.time);
 
     ctx.save();
     const barW = 44;

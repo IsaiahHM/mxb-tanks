@@ -546,6 +546,7 @@ export function moveTank(tank, terrain, moveDir, dt) {
   const movedDist = Math.abs(nextX - tank.x);
   tank.x = nextX;
   tank.y = nextY;
+  tank.wheelPhase = (tank.wheelPhase || 0) + dir * movedDist * 0.14;
   tank.angle = computeTerrainAngle(terrain, tank.x, tank.y + footOffset);
   tank.fuel = Math.max(0, tank.fuel - Math.max(movedDist * 0.5, dt * 18));
   return movedDist > 0.01;

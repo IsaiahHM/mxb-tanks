@@ -584,6 +584,8 @@ function createTankFromSlot(slot, idx, spawn) {
     facing: dir,
     chilled: false,
     jumpPackAvailable: true,
+    recoil: 0,
+    wheelPhase: 0,
     aim: { m: 1.0, b: 8.0, k: 1.0, dir },
     fireTicks: 0,
     selectedWeaponId: 'standard',
@@ -1046,6 +1048,7 @@ function executeFire(tank, fromRemote = false) {
   tank.speechBubble = '';
 
   const spawned = spawnWeaponProjectiles(tank, weapon, tankType);
+  tank.recoil = 1.0;
   state.projectiles.push(...spawned);
   state.phase = 'FIRING';
   state.fireElapsed = 0;
@@ -1233,9 +1236,12 @@ function endMatch(winner) {
 function stepGame(dt) {
   if (state.phase === 'IDLE' || !terrain) return;
 
-  // Decay laser visuals
+  // Decay laser visuals & tank barrel recoil
   for (const l of state.lasers) l.life -= dt;
   state.lasers = state.lasers.filter((l) => l.life > 0);
+  for (const t of state.tanks) {
+    if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt * 4.2);
+  }
 
   const activeTank = getActiveTank();
 
