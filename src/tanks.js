@@ -145,10 +145,20 @@ export function drawTankSprite(ctx, tank, tankType, isActive = false) {
   ctx.save();
   ctx.translate(tank.x, tank.y);
 
-  // Soft ground shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  // Multi-pass soft directional shadow + ground contact ambient occlusion (AO)
+  const softShadow = ctx.createRadialGradient(3, 10, 4, 3, 10, 34);
+  softShadow.addColorStop(0, 'rgba(0, 0, 0, 0.52)');
+  softShadow.addColorStop(0.55, 'rgba(0, 0, 0, 0.22)');
+  softShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = softShadow;
   ctx.beginPath();
-  ctx.ellipse(0, 8, 25, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(3, 10, 34, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tight contact AO shadow directly under treads
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+  ctx.beginPath();
+  ctx.ellipse(0, 8, 22, 4.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.rotate(tank.angle || 0);

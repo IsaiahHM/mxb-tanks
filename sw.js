@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mxb-tanks-v1';
+const CACHE_NAME = 'mxb-tanks-v2';
 
 const APP_SHELL = [
   './',
@@ -9,6 +9,7 @@ const APP_SHELL = [
   './og-preview.jpg',
   './assets/icon.svg',
   './src/constants.js',
+  './src/pbr-fx.js',
   './src/terrain.js',
   './src/graphics.js',
   './src/audio.js',

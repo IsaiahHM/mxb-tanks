@@ -722,6 +722,7 @@ body::before {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  filter: contrast(1.06) saturate(1.12);
 }
 
 /* ===== UNIFIED BOTTOM DOCK (EQUATION + AMMO DROPDOWN) ===== */

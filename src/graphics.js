@@ -7,6 +7,12 @@ import {
   sampleLinearGuide,
   sampleTrajectoryPreview,
 } from './math-engine.js';
+import {
+  drawHdriSky,
+  drawVolumetricLight,
+  drawPlanarReflection,
+  drawColorGrade,
+} from './pbr-fx.js';
 
 export class Renderer {
   /**
@@ -203,6 +209,10 @@ export class Renderer {
     // 2. Destructible terrain
     if (terrain) terrain.render(ctx);
 
+    // 2b. Volumetric light shafts (god-rays) & ambient atmospheric particles
+    drawVolumetricLight(ctx, biomeId, this.time);
+    this._drawAmbientMotes(ctx, biomeId);
+
     // 3. Fire pools
     if (Array.isArray(state.firePools)) {
       this._drawFirePools(ctx, state.firePools);
@@ -240,21 +250,20 @@ export class Renderer {
       this._drawLasers(ctx, state.lasers);
     }
 
-    // 8. Animated Water / Lava at dynamic Sudden Death waterY
+    // 8. Planar Reflection + Animated Water / Lava at dynamic Sudden Death waterY
     this._drawHazardFluid(ctx, biome, state.waterY ?? WATER_Y);
 
     // 9. Shockwaves, Particles, Floating Text
     this._drawEffects(ctx);
 
+    // 10. Filmic Colour Grade & Vignette
+    drawColorGrade(ctx, biomeId);
+
     ctx.restore();
   }
 
   _drawSkyAndSilhouettes(ctx, biome) {
-    const grad = ctx.createLinearGradient(0, 0, 0, WORLD_HEIGHT);
-    grad.addColorStop(0, biome.skyTop);
-    grad.addColorStop(1, biome.skyBottom);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    drawHdriSky(ctx, biome, this.time);
 
     const id = biome.id;
 
@@ -921,8 +930,32 @@ export class Renderer {
         ctx.globalAlpha = 1;
       }
 
-      // Projectile body
+      // Velocity Motion Blur: multi-sample ghost smears along (-vx, -vy)
+      const speed = Math.hypot(p.vx || 0, p.vy || 0);
       const ang = Math.atan2(p.vy || 0, p.vx || 1);
+      const blurLen = Math.min(28, speed * 0.032);
+      if (blurLen > 3) {
+        ctx.save();
+        for (let b = 3; b >= 1; b--) {
+          const frac = b / 3;
+          ctx.globalAlpha = 0.16 * (1 - frac * 0.5);
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.ellipse(
+            p.x - Math.cos(ang) * blurLen * frac,
+            p.y - Math.sin(ang) * blurLen * frac,
+            7 + blurLen * 0.22,
+            3.8,
+            ang,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Projectile body
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(ang);
@@ -973,58 +1006,87 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawHazardFluid(ctx, biome, waterY = WATER_Y) {
-    const isLava = biome.hazardType === 'lava';
+  _drawAmbientMotes(ctx, biomeId) {
     ctx.save();
-
-    ctx.beginPath();
-    ctx.moveTo(0, WORLD_HEIGHT);
-    for (let x = 0; x <= WORLD_WIDTH; x += 20) {
-      const wave =
-        Math.sin(x * 0.03 + this.time * (isLava ? 2.2 : 3.4)) * (isLava ? 3 : 4.5);
-      ctx.lineTo(x, waterY + wave);
+    const isSnow = biomeId === 'arctic';
+    const isCyber = biomeId === 'cyber_city';
+    const isVolcano = biomeId === 'volcano';
+    for (let i = 0; i < this.embers.length; i++) {
+      const m = this.embers[i];
+      const mx = (m.x + Math.sin(this.time * 0.9 + m.phase) * 32 + this.time * (isSnow ? 14 : 6) + WORLD_WIDTH) % WORLD_WIDTH;
+      const my = isVolcano
+        ? (WATER_Y - ((this.time * m.speed + i * 37) % (WATER_Y - 60)))
+        : ((m.y + this.time * (isSnow ? 24 : 9)) % (WATER_Y - 20));
+      const alpha = 0.25 + 0.35 * Math.sin(this.time * 2.2 + m.phase);
+      ctx.fillStyle = isSnow
+        ? `rgba(224, 242, 254, ${alpha.toFixed(2)})`
+        : isCyber
+          ? `rgba(34, 211, 238, ${alpha.toFixed(2)})`
+          : isVolcano
+            ? `rgba(251, 146, 60, ${alpha.toFixed(2)})`
+            : `rgba(254, 249, 195, ${(alpha * 0.65).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, isSnow ? m.size * 0.9 : m.size * 0.75, 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.lineTo(WORLD_WIDTH, WORLD_HEIGHT);
-    ctx.closePath();
-
-    ctx.fillStyle = isLava ? 'rgba(249, 115, 22, 0.88)' : 'rgba(14, 165, 233, 0.65)';
-    ctx.fill();
-
-    // Bright surface crest
-    ctx.beginPath();
-    for (let x = 0; x <= WORLD_WIDTH; x += 20) {
-      const wave =
-        Math.sin(x * 0.03 + this.time * (isLava ? 2.2 : 3.4)) * (isLava ? 3 : 4.5);
-      if (x === 0) ctx.moveTo(x, waterY + wave);
-      else ctx.lineTo(x, waterY + wave);
-    }
-    ctx.strokeStyle = isLava ? '#fde047' : '#bae6fd';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
     ctx.restore();
+  }
+
+  _drawHazardFluid(ctx, biome, waterY = WATER_Y) {
+    drawPlanarReflection(ctx, this.canvas, biome, waterY, this.time);
   }
 
   _drawEffects(ctx) {
     ctx.save();
 
-    // Shockwaves
+    // Shockwaves with soft outer bloom
     for (const sw of this.shockwaves) {
-      ctx.globalAlpha = Math.max(0, sw.alpha);
+      ctx.globalAlpha = Math.max(0, sw.alpha * 0.45);
       ctx.strokeStyle = sw.color;
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = Math.max(0, sw.alpha);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Particles
+    // Particles with velocity motion-blur streaks & subsurface-scattered smoke halos
     for (const p of this.particles) {
-      ctx.globalAlpha = Math.max(0, Math.min(1, p.life / (p.maxLife * 0.6)));
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fill();
+      const alpha = Math.max(0, Math.min(1, p.life / (p.maxLife * 0.6)));
+      const speed = Math.hypot(p.vx || 0, p.vy || 0);
+
+      if (speed > 130) {
+        // Directional motion blur streak for fast sparks & debris
+        const ang = Math.atan2(p.vy, p.vx);
+        const streak = Math.min(18, speed * 0.032);
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1.8, p.size * 0.85);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - Math.cos(ang) * streak, p.y - Math.sin(ang) * streak);
+        ctx.stroke();
+      } else {
+        // Soft backlit SSS smoke puff / glowing ember
+        ctx.globalAlpha = alpha * 0.35;
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(p.x + 1.5, p.y - 1.5, p.size * 1.35, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // Floating damage/coin text

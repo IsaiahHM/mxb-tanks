@@ -1,4 +1,5 @@
 import { WORLD_WIDTH, WORLD_HEIGHT, WATER_Y } from './constants.js';
+import { fbm2D, getBiomeLighting } from './pbr-fx.js';
 
 export const BIOME_DEFS = {
   hills: {
@@ -449,8 +450,32 @@ export class Terrain {
     const bodyRgb = hexToRgb(this.biome.bodyColor);
     const accentRgb = hexToRgb(this.biome.accentColor);
     const id = this.biomeId;
+    const light = getBiomeLighting(id);
+    const [lx, ly, lz] = light.lightDir;
+    // Halfway vector for Blinn-Phong specular (view = [0, 0, 1])
+    const hx = lx;
+    const hy = ly;
+    const hz = lz + 1;
+    const hLen = Math.hypot(hx, hy, hz) || 1;
+    const nhx = hx / hLen;
+    const nhy = hy / hLen;
+    const nhz = hz / hLen;
 
-    // Precompute column-wise distance from top air (for crust & strata)
+    // Precompute a fast 1/4-resolution procedural noise heightfield for normal & roughness maps
+    const nw = Math.ceil(WORLD_WIDTH / 4) + 2;
+    const nh = Math.ceil(WORLD_HEIGHT / 4) + 2;
+    const noiseGrid = new Float32Array(nw * nh);
+    for (let gy = 0; gy < nh; gy++) {
+      for (let gx = 0; gx < nw; gx++) {
+        noiseGrid[gy * nw + gx] = fbm2D(gx * 0.14, gy * 0.14, this.seed, 3);
+      }
+    }
+    const sampleH = (px, py) => {
+      const gx = Math.min(nw - 2, Math.max(0, px >> 2));
+      const gy = Math.min(nh - 2, Math.max(0, py >> 2));
+      return noiseGrid[gy * nw + gx];
+    };
+
     for (let x = 0; x < WORLD_WIDTH; x++) {
       let depthFromAir = 0;
       for (let y = 0; y < WORLD_HEIGHT; y++) {
@@ -462,51 +487,91 @@ export class Terrain {
         depthFromAir++;
         const p = idx * 4;
 
-        // Check if on boundary (comic outline)
+        // Crisp comic outline on outer silhouette
         const upAir = y > 0 && this.mask[(y - 1) * WORLD_WIDTH + x] === 0;
         const downAir = y < WORLD_HEIGHT - 1 && this.mask[(y + 1) * WORLD_WIDTH + x] === 0;
         const leftAir = x > 0 && this.mask[y * WORLD_WIDTH + (x - 1)] === 0;
         const rightAir = x < WORLD_WIDTH - 1 && this.mask[y * WORLD_WIDTH + (x + 1)] === 0;
 
         if (upAir || downAir || leftAir || rightAir) {
-          data[p] = 17;
-          data[p + 1] = 17;
-          data[p + 2] = 17;
+          data[p] = 14;
+          data[p + 1] = 18;
+          data[p + 2] = 26;
           data[p + 3] = 255;
           continue;
         }
 
-        // Deterministic micro-grain hash
+        // 1. Procedural noise & strata base albedo
+        const nVal = sampleH(x, y);
         const hash = ((x * 73856093) ^ (y * 19349663) ^ this.seed) & 255;
-        const grain = (hash / 255 - 0.5) * 22;
-
-        // Strata wave
-        const strataWave = Math.sin(x * 0.015 + y * 0.045) * 0.5 + 0.5;
-        const crustDepth = id === 'hills' || id === 'arctic' ? 12 : 9;
+        const microGrain = (hash / 255 - 0.5) * 14;
+        const strataWave = Math.sin(x * 0.015 + y * 0.042 + nVal * 3.2) * 0.5 + 0.5;
+        const crustDepth = id === 'hills' || id === 'arctic' || id === 'sky_islands' ? 13 : 9;
+        const isCrust = depthFromAir <= crustDepth && !(id === 'caves' && y < 220);
 
         let r, g, b;
-        if (depthFromAir <= crustDepth && !(id === 'caves' && y < 220)) {
-          r = crustRgb[0] + grain * 0.6;
-          g = crustRgb[1] + grain * 0.6;
-          b = crustRgb[2] + grain * 0.6;
+        if (isCrust) {
+          r = crustRgb[0] + (nVal - 0.5) * 26 + microGrain * 0.5;
+          g = crustRgb[1] + (nVal - 0.5) * 26 + microGrain * 0.5;
+          b = crustRgb[2] + (nVal - 0.5) * 26 + microGrain * 0.5;
         } else {
-          const mix = strataWave * 0.45;
-          r = lerp(bodyRgb[0], accentRgb[0], mix) + grain;
-          g = lerp(bodyRgb[1], accentRgb[1], mix) + grain;
-          b = lerp(bodyRgb[2], accentRgb[2], mix) + grain;
+          const mix = Math.min(1, Math.max(0, strataWave * 0.55 + (nVal - 0.5) * 0.45));
+          r = lerp(bodyRgb[0], accentRgb[0], mix) + microGrain;
+          g = lerp(bodyRgb[1], accentRgb[1], mix) + microGrain;
+          b = lerp(bodyRgb[2], accentRgb[2], mix) + microGrain;
 
-          // Volcano glowing magma veins
-          if (id === 'volcano' && Math.abs(Math.sin(x * 0.03 + y * 0.05)) > 0.965) {
-            r = 251;
-            g = 146;
-            b = 60;
+          if (id === 'volcano' && Math.abs(Math.sin(x * 0.03 + y * 0.05 + nVal * 2)) > 0.962) {
+            r = 251; g = 146; b = 60;
           }
-          // Caves glowing crystal specks
-          if (id === 'caves' && hash > 251 && depthFromAir > 4) {
-            r = 192;
-            g = 132;
-            b = 252;
+          if (id === 'caves' && hash > 250 && depthFromAir > 4) {
+            r = 192; g = 132; b = 252;
           }
+          if (id === 'cyber_city' && (x % 22 < 8) && (y % 18 < 6) && depthFromAir > 12) {
+            r = 34; g = 211; b = 238;
+          }
+        }
+
+        // 2. Normal Map from procedural noise heightfield gradient
+        const hL = sampleH(x - 4, y);
+        const hR = sampleH(x + 4, y);
+        const hU = sampleH(x, y - 4);
+        const hD = sampleH(x, y + 4);
+        let nx = (hL - hR) * 2.8;
+        let ny = (hU - hD) * 2.8;
+        let nz = 0.72;
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        nx /= nLen; ny /= nLen; nz /= nLen;
+
+        // 3. Roughness Map & Blinn-Phong PBR specular + diffuse lighting
+        const roughness = Math.min(0.95, Math.max(0.14,
+          (isCrust ? light.crustRoughness : light.baseRoughness) + (nVal - 0.5) * 0.25
+        ));
+        const ndotl = Math.max(0, nx * lx + ny * ly + nz * lz);
+        const diffuse = 0.62 + 0.52 * ndotl;
+
+        const ndoth = Math.max(0, nx * nhx + ny * nhy + nz * nhz);
+        const shininess = 4 + (1 - roughness) * 34;
+        const specIntensity = Math.pow(ndoth, shininess) * (1 - roughness) * 58;
+
+        // 4. Ambient Occlusion (AO): darken crevices, deep rock & overhangs
+        let occ = 0;
+        if (y > 8 && this.mask[(y - 8) * WORLD_WIDTH + x]) occ += 0.25;
+        if (x > 8 && this.mask[y * WORLD_WIDTH + (x - 8)]) occ += 0.25;
+        if (x < WORLD_WIDTH - 9 && this.mask[y * WORLD_WIDTH + (x + 8)]) occ += 0.25;
+        if (y < WORLD_HEIGHT - 9 && this.mask[(y + 8) * WORLD_WIDTH + x]) occ += 0.25;
+        const depthAO = Math.min(0.28, depthFromAir * 0.0045);
+        const ao = 1 - occ * 0.16 - depthAO;
+
+        r = r * diffuse * ao + specIntensity;
+        g = g * diffuse * ao + specIntensity;
+        b = b * diffuse * ao + specIntensity;
+
+        // 5. Subsurface Scattering (SSS): warm/translucent backlit rim on thin edges
+        if (depthFromAir <= 11) {
+          const edgeFactor = (1 - depthFromAir / 11) * light.sssStrength;
+          r += light.sssColor[0] * edgeFactor;
+          g += light.sssColor[1] * edgeFactor;
+          b += light.sssColor[2] * edgeFactor;
         }
 
         data[p] = Math.max(0, Math.min(255, r));
